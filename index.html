@@ -64,8 +64,8 @@ tr.cathead td{background:#1e2545;font-weight:600;color:#c7d2fe}
 
 <div class="kpis">
 <div class="kpi"><div class="l">재고 있는 상품 (상품명 기준)</div><div class="v" id="k-total">-</div></div>
-<div class="kpi"><div class="l">전일 대비 감소 상품</div><div class="v down" id="k-down">-</div></div>
-<div class="kpi"><div class="l">전일 대비 증가 상품</div><div class="v up" id="k-up">-</div></div>
+<div class="kpi"><div class="l">최근 5일 최대 감소 상품</div><div class="v down" id="k-down">-</div></div>
+<div class="kpi"><div class="l">최근 5일 최대 증가 상품</div><div class="v up" id="k-up">-</div></div>
 <div class="kpi"><div class="l">15일간 재고 변동 없는 상품</div><div class="v" id="k-stale">-</div></div>
 </div>
 
@@ -107,7 +107,7 @@ tr.cathead td{background:#1e2545;font-weight:600;color:#c7d2fe}
 
 <div class="card">
 <h2>재고 목록</h2>
-<p class="note">상품명을 누르면 옵션별 재고가 펼쳐집니다. 변화는 전일 마지막 수집 대비입니다.</p>
+<p class="note">상품명을 누르면 옵션별 재고가 펼쳐집니다. 변화는 최근 5일 누적 기준입니다.</p>
 <div class="bar">
 <div class="seg"><button data-m="product" class="on">상품별</button><button data-m="category">카테고리별</button></div>
 <select id="sort"><option value="none">정렬: 기본(이름순)</option><option value="desc">총재고 높은 순</option><option value="asc">총재고 낮은 순</option></select>
@@ -116,7 +116,7 @@ tr.cathead td{background:#1e2545;font-weight:600;color:#c7d2fe}
 <input class="search" id="q" placeholder="상품명 키워드 검색 (예: 그라인더, 수분크림)">
 <div class="tbl">
 <table>
-<thead><tr><th>상품명</th><th>카테고리</th><th class="r">옵션 수</th><th class="r">총재고</th><th class="r">전일 합계</th><th class="r">변화</th></tr></thead>
+<thead><tr><th>상품명</th><th>카테고리</th><th class="r">옵션 수</th><th class="r">총재고</th><th class="r">기준일 합계</th><th class="r">변화</th></tr></thead>
 <tbody id="rows"></tbody>
 </table>
 </div>
@@ -156,14 +156,19 @@ function start(d) {
   })();
 
   const note = hasBase
-    ? `기준: 전일 마지막 수집(${d.yest_time}) 대비 상품 합계 재고 변화`
-    : "기준: 비교할 직전 수집이 아직 없습니다 (다음 날부터 비교됩니다)";
-  document.getElementById("meta").textContent = `최신 수집 ${d.time} · ${hasBase ? "비교 기준 " + d.yest_time : "비교 기준 없음"}`;
-  document.getElementById("note-down").textContent = note;
-  document.getElementById("note-up").textContent = note;
+    ? `기준: 최근 5일 누적 변화 (${d.base_label} 이후 합계)`
+    : "기준: 비교할 과거 수집이 아직 없습니다 (수집이 쌓이면 자동으로 비교됩니다)";
+  document.getElementById("meta").textContent = `최신 수집 ${d.time} · ${d.swing_from ? "5일 변동 집계 시작 " + d.swing_from : "변동 집계 기록 쌓이는 중"}`;
+  document.getElementById("note-down").textContent = "기준: 최근 5일 동안 재고가 가장 크게 줄어든 폭 (고점 → 저점)";
+  document.getElementById("note-up").textContent = "기준: 최근 5일 동안 재고가 가장 크게 늘어난 폭 (저점 → 고점)";
 
-  const downList = products.filter(p => p.diff != null && p.diff < 0).sort((a, b) => a.diff - b.diff);
-  const upList = products.filter(p => p.diff != null && p.diff > 0).sort((a, b) => b.diff - a.diff);
+  const sw = d.swing || {};
+  const pm = Object.fromEntries(products.map(p => [p.n, p]));
+  const toList = (key, sign) => Object.keys(sw).filter(n => sw[n][key] && pm[n]).map(n => ({
+    n, c: pm[n].c, cur: pm[n].cur, from: sw[n][key][1], to: sw[n][key][2], fromT: sw[n][key][3], toT: sw[n][key][4], v: sw[n][key][0], delta: sign * sw[n][key][0]
+  })).sort((a, b) => b.v - a.v);
+  const downList = toList("dn", -1);
+  const upList = toList("up", 1);
   const staleList = products.filter(p => p.idle >= 15).sort((a, b) => b.idle - a.idle);
   document.getElementById("k-total").textContent = fmt(products.length);
   document.getElementById("k-down").textContent = fmt(downList.length);
@@ -171,10 +176,10 @@ function start(d) {
   document.getElementById("k-stale").textContent = fmt(staleList.length);
 
   const alertHTML = (list, cls, label, empty) => list.length
-    ? list.slice(0, 5).map(p => `<div class="alert ${cls}"><div class="n"><span class="badge ${cls}">${label}</span><a class="pl" data-n="${esc(p.n)}">${esc(p.n)}</a></div><div class="d">재고 ${fmt(p.yest)}개 → <b>${fmt(p.cur)}개</b> (${sgn(p.diff)}개)</div></div>`).join("")
+    ? list.slice(0, 5).map(p => `<div class="alert ${cls}"><div class="n"><span class="badge ${cls}">${label}</span><a class="pl" data-n="${esc(p.n)}">${esc(p.n)}</a></div><div class="d">재고 ${fmt(p.from)}개 → <b>${fmt(p.to)}개</b> (${sgn(p.delta)}개)</div><div class="d" style="color:var(--mute);font-size:12px">${String(p.fromT).slice(5, 16)} → ${String(p.toT).slice(5, 16)}</div></div>`).join("")
     : `<div class="empty">${empty}</div>`;
-  document.getElementById("down").innerHTML = alertHTML(downList, "", "급감", "전일 대비 감소한 상품이 없습니다.");
-  document.getElementById("up").innerHTML = alertHTML(upList, "up", "급상승", "전일 대비 증가한 상품이 없습니다.");
+  document.getElementById("down").innerHTML = alertHTML(downList, "", "급감", "최근 5일간 크게 감소한 상품이 없습니다.");
+  document.getElementById("up").innerHTML = alertHTML(upList, "up", "급상승", "최근 5일간 크게 증가한 상품이 없습니다.");
 
   const top10 = [...products].sort((a, b) => b.cur - a.cur).slice(0, 10);
   document.getElementById("top10").innerHTML = top10.map((p, i) =>
@@ -188,7 +193,7 @@ function start(d) {
   const chips = document.getElementById("chips");
 
   const optionRows = p => `<tr><td colspan="6" style="padding:0"><table class="subtbl">
-<thead><tr><th>옵션명</th><th class="r">재고</th><th class="r">전일</th><th class="r">변화</th><th class="r">안전수량</th></tr></thead>
+<thead><tr><th>옵션명</th><th class="r">재고</th><th class="r">기준일</th><th class="r">변화</th><th class="r">안전수량</th></tr></thead>
 <tbody>${p.opts.map(o => {
     const df = o.yest == null ? null : o.cur - o.yest;
     const cls = df == null ? "" : (df < 0 ? "down" : (df > 0 ? "up" : ""));
