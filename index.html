@@ -64,8 +64,8 @@ tr.cathead td{background:#1e2545;font-weight:600;color:#c7d2fe}
 
 <div class="kpis">
 <div class="kpi"><div class="l">재고 있는 상품 (상품명 기준)</div><div class="v" id="k-total">-</div></div>
-<div class="kpi"><div class="l">최근 5일 최대 감소 상품</div><div class="v down" id="k-down">-</div></div>
-<div class="kpi"><div class="l">최근 5일 최대 증가 상품</div><div class="v up" id="k-up">-</div></div>
+<div class="kpi"><div class="l">최근 5일 순감소 상품</div><div class="v down" id="k-down">-</div></div>
+<div class="kpi"><div class="l">최근 5일 순증가 상품</div><div class="v up" id="k-up">-</div></div>
 <div class="kpi"><div class="l">15일간 재고 변동 없는 상품</div><div class="v" id="k-stale">-</div></div>
 </div>
 
@@ -159,8 +159,8 @@ function start(d) {
     ? `기준: 최근 5일 누적 변화 (${d.base_label} 이후 합계)`
     : "기준: 비교할 과거 수집이 아직 없습니다 (수집이 쌓이면 자동으로 비교됩니다)";
   document.getElementById("meta").textContent = `최신 수집 ${d.time} · ${d.swing_from ? "5일 변동 집계 시작 " + d.swing_from : "변동 집계 기록 쌓이는 중"}`;
-  document.getElementById("note-down").textContent = "기준: 최근 5일 동안 재고가 가장 크게 줄어든 폭 (고점 → 저점)";
-  document.getElementById("note-up").textContent = "기준: 최근 5일 동안 재고가 가장 크게 늘어난 폭 (저점 → 고점)";
+  document.getElementById("note-down").textContent = "기준: 최근 5일 동안 입출고를 상쇄한 순감소 (기간 시작 재고 → 현재 재고)";
+  document.getElementById("note-up").textContent = "기준: 최근 5일 동안 입출고를 상쇄한 순증가 (기간 시작 재고 → 현재 재고)";
 
   const sw = d.swing || {};
   const pm = Object.fromEntries(products.map(p => [p.n, p]));
